@@ -2,7 +2,7 @@
 // so it changes RULES_VERSION too.
 import { DEG } from './math';
 
-export const RULES_VERSION = 'rd-0.1.0';
+export const RULES_VERSION = 'rd-0.2.0';
 
 export const STEPS_PER_TURN = 60;
 export const SUBSTEPS = 2;
@@ -32,10 +32,10 @@ export const ANKLE_MAX_TORQUE = 3000;
 export const ANKLE_RANGE = 35 * DEG;
 
 // Balance parameters (calibrated with the AI-vs-AI harness).
-export const HIT_SPEED = 2.2; // m/s of relative normal speed for a contact to be a hit
+export const HIT_SPEED = 1.8; // m/s of relative normal speed for a contact to be a hit
 export const POINTS_PER_NS = 1.0; // points per N·s of impulse over the first 3 steps
-export const DISMEMBER_ARM = 95; // N·s
-export const DISMEMBER_LEG = 160; // N·s
+export const DISMEMBER_ARM = 40; // N·s
+export const DISMEMBER_LEG = 70; // N·s
 export const DISMEMBER_BONUS = 50;
 export const HIT_COOLDOWN_STEPS = 10;
 export const HIT_ACCUM_STEPS = 3;
