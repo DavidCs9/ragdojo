@@ -99,7 +99,10 @@ function build(rs: RoundState): Built {
   const cols: Built['cols'] = [];
   const colInfo = new Map<number, { side: Side; piece: number; tag: string }>();
   const joints: Built['joints'] = [[], []];
-  for (const side of [0, 1] as Side[]) {
+  // The solver resolves bodies in creation order, which favours whoever is
+  // created first. Alternate it every turn so neither side keeps that edge.
+  const order: Side[] = rs.turn % 2 === 1 ? [0, 1] : [1, 0];
+  for (const side of order) {
     const f = rs.fighters[side];
     const dir = side === 0 ? 1 : -1;
     for (let p = 0; p < NPIECES; p++) {

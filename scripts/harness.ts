@@ -6,6 +6,7 @@ import type { AgentConfig, Difficulty, Personality } from '../src/ai/agent';
 import { mixSeed } from '../src/core/math';
 import { initPhysics, newMatch, resolveTurn } from '../src/core/sim';
 import type { Move, Side } from '../src/core/types';
+import { DISMEMBER_ARM, DISMEMBER_LEG } from '../src/core/params';
 
 const N = Number(process.argv[2] ?? 20);
 const difficulty = (process.argv[3] ?? 'medio') as Difficulty;
@@ -67,7 +68,7 @@ async function main() {
     ['Victorias Rojo / Azul', `${pct(wins[0], done)} / ${pct(wins[1], done)}`, '50% ± 5'],
     ['Golpes por partida', (hits / Math.max(done, 1)).toFixed(1), ''],
     ['Puntos por golpe', hits ? (points / hits).toFixed(1) : '-', ''],
-    ['Impulso por golpe p50 / p90 / máx (N·s)', imps.length ? (() => { const q = [...imps].sort((a, b) => a - b); const at = (f: number) => q[Math.floor(f * (q.length - 1))].toFixed(0); return `${at(0.5)} / ${at(0.9)} / ${q[q.length - 1].toFixed(0)}`; })() : '-', 'brazo 95, pierna 160'],
+    ['Impulso por golpe p50 / p90 / máx (N·s)', imps.length ? (() => { const q = [...imps].sort((a, b) => a - b); const at = (f: number) => q[Math.floor(f * (q.length - 1))].toFixed(0); return `${at(0.5)} / ${at(0.9)} / ${q[q.length - 1].toFixed(0)}`; })() : '-', `brazo ${DISMEMBER_ARM}, pierna ${DISMEMBER_LEG}`],
     ['Agarres por partida', (grips / Math.max(done, 1)).toFixed(1), ''],
     ['Rounds repetidos (empate)', String(replays), ''],
     ['ms por decisión', (ms / decisions).toFixed(0), ''],
