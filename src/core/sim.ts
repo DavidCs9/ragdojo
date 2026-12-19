@@ -90,6 +90,7 @@ function build(rs: RoundState): Built {
   const world = new RAPIER.World({ x: 0, y: -K.GRAVITY });
   world.timestep = K.DT / K.SUBSTEPS;
   world.integrationParameters.numSolverIterations = K.SOLVER_ITERATIONS;
+  world.integrationParameters.numInternalPgsIterations = K.PGS_ITERATIONS;
   const gb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.5));
   const half = K.TATAMI_START / 2 + K.FLOOR_BEYOND;
   const ground = world.createCollider(

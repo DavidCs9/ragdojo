@@ -6,7 +6,8 @@ export const RULES_VERSION = 'rd-0.1.0';
 
 export const STEPS_PER_TURN = 60;
 export const SUBSTEPS = 2;
-export const SOLVER_ITERATIONS = 12;
+export const SOLVER_ITERATIONS = 4;
+export const PGS_ITERATIONS = 2;
 // Feet weigh 3 kg (spec v0: 0.8) so the solver can carry the body's weight on them.
 export const DT = 1 / 60;
 export const GRAVITY = 10;
