@@ -1,0 +1,171 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >-
+  Ragdojo online rooms: HTTP API + one Lambda (Node.js 20, arm64) that runs the
+  same simulation core as the client, one DynamoDB table with TTL, and one-time
+  EventBridge Scheduler schedules that close a turn when nobody writes.
+
+Parameters:
+  StageName:
+    Type: String
+    Default: prod
+    AllowedPattern: "^[a-z0-9]{1,16}$"
+    Description: HTTP API stage name (part of the URL).
+  AllowedOrigin:
+    Type: String
+    Default: "http://localhost:5173"
+    AllowedPattern: "^(\\*|https?://[A-Za-z0-9.-]+(:[0-9]+)?)$"
+    Description: Origin of the web client allowed by CORS, e.g. https://ragdojo.example.com (no trailing slash).
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Architectures: [arm64]
+    MemorySize: 1024 # more memory = more CPU: faster WebAssembly compile on cold start
+    Timeout: 10
+
+Resources:
+  RoomsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: code
+          AttributeType: S
+      KeySchema:
+        - AttributeName: code
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  CloseScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties:
+      Name: !Sub "${AWS::StackName}-closes"
+
+  # Role EventBridge Scheduler assumes to invoke the function. The function ARN is
+  # built from its fixed name to avoid a circular dependency.
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: invoke-rooms-function
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-rooms"
+                  - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-rooms:*"
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref StageName
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowMethods: [GET, POST, PUT]
+        AllowHeaders: [authorization, content-type]
+        MaxAge: 600
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+
+  RoomsLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-rooms"
+      RetentionInDays: 14
+
+  RoomsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-rooms"
+      Description: Ragdojo online rooms (HTTP routes and scheduled turn close)
+      CodeUri: ../ # repo root: the bundle includes the shared simulation core in src/core
+      Handler: lambda.handler
+      LoggingConfig:
+        LogGroup: !Ref RoomsLogGroup
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref RoomsTable
+          SCHEDULE_GROUP: !Ref CloseScheduleGroup
+          SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt RoomsTable.Arn
+            - Effect: Allow
+              Action: scheduler:CreateSchedule
+              Resource: !Sub "arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${CloseScheduleGroup}/*"
+            - Effect: Allow
+              Action: iam:PassRole
+              Resource: !GetAtt SchedulerRole.Arn
+              Condition:
+                StringEquals:
+                  iam:PassedToService: scheduler.amazonaws.com
+      Events:
+        CreateRoom:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Method: POST, Path: /rooms }
+        JoinRoom:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/rooms/{code}/join" }
+        GetRoom:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Method: GET, Path: "/rooms/{code}" }
+        PutDraft:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Method: PUT, Path: "/rooms/{code}/draft" }
+        Commit:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/rooms/{code}/commit" }
+        Emote:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/rooms/{code}/emote" }
+        Rematch:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/rooms/{code}/rematch" }
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - server/src/lambda.ts
+        Format: cjs
+        OutExtension:
+          - .js=.cjs
+        Platform: node
+        Target: node24
+        Minify: true
+        Sourcemap: false
+        External:
+          - "@aws-sdk/*" # provided by the Lambda Node.js runtime
+
+Outputs:
+  ApiUrl:
+    Description: Base URL of the rooms API (set it as the client's online endpoint)
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${StageName}"
+  RoomsTableName:
+    Description: DynamoDB table of rooms
+    Value: !Ref RoomsTable
